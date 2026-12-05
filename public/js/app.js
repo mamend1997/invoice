@@ -4,6 +4,7 @@
   const CLIENTS_KEY = 'nota-studio-clients-v1';
   const CATALOG_KEY = 'nota-studio-catalog-v1';
   const SETTINGS_KEY = 'nota-studio-settings-v1';
+  const ORDERS_KEY = 'nota-studio-orders-v1';
   const today = new Date().toISOString().slice(0, 10);
   const makeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const freshInvoice = () => ({
@@ -25,10 +26,15 @@
   state.documentType ||= 'invoice';
   state.signatureMode ||= 'qr';
   let history = readJSON(HISTORY_KEY, []); let clients = readJSON(CLIENTS_KEY, []); let catalog = readJSON(CATALOG_KEY, []);
+  let orders = readJSON(ORDERS_KEY, []);
   if (!Array.isArray(history)) history = [];
   if (!Array.isArray(clients)) clients = [];
   if (!Array.isArray(catalog)) catalog = [];
+  if (!Array.isArray(orders)) orders = [];
   let settings = { invoicePrefix: 'INV', ...(readJSON(SETTINGS_KEY, {}) || {}) };
+  let invoiceFilter = 'all';
+  let invoiceSort = { key: 'date', direction: 'desc' };
+  let modalSubmitAction = null;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -51,7 +57,7 @@
   function syncCurrencyLabels() { const label = state.currency === 'USD' ? 'USD' : state.currency === 'number' ? 'angka' : 'Rp'; $$('.affix-label').forEach(element => { element.textContent = state.currency === 'USD' ? '$' : state.currency === 'number' ? '#' : 'Rp'; }); $$('[data-item-field="price"]').forEach(field => { const caption = field.closest('label')?.querySelector('span'); if (caption) caption.textContent = `Harga satuan (${label})`; }); }
   function renderAccounts() { const markup = state.profile.accounts.map(account => `<div class="account-row" data-account-id="${escapeHTML(account.id)}"><select data-account-field="type" aria-label="Jenis rekening"><option ${account.type === 'Bank' ? 'selected' : ''}>Bank</option><option ${account.type === 'E-Wallet' ? 'selected' : ''}>E-Wallet</option></select><input data-account-field="name" value="${escapeHTML(account.name)}" placeholder="Bank / wallet" aria-label="Nama bank atau wallet"><input data-account-field="number" value="${escapeHTML(account.number)}" placeholder="Nomor rekening / akun" aria-label="Nomor rekening atau akun"><button class="remove-inline" data-remove-account="${escapeHTML(account.id)}" type="button" aria-label="Hapus rekening">×</button><input class="account-holder" data-account-field="holder" value="${escapeHTML(account.holder)}" placeholder="Nama pemilik rekening" aria-label="Nama pemilik rekening" style="grid-column:2 / 4"></div>`).join(''); $('#accounts-editor').innerHTML = markup; $('#settings-accounts-editor').innerHTML = markup; }
   function renderItemsEditor() { $('#items-editor').innerHTML = state.items.map((item, index) => `<div class="item-edit-card" data-item-id="${escapeHTML(item.id)}"><div class="item-card-top"><span class="item-index">BARIS ${String(index + 1).padStart(2, '0')}</span><span class="item-controls"><button type="button" data-move="up" title="Pindah ke atas" aria-label="Pindah ke atas" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-move="down" title="Pindah ke bawah" aria-label="Pindah ke bawah" ${index === state.items.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-remove-item title="Hapus item" aria-label="Hapus item">×</button></span></div><div class="item-fields"><label class="wide"><span>Jenis tagihan / deskripsi</span><input data-item-field="name" value="${escapeHTML(item.name)}" placeholder="Nama layanan atau item"></label><label class="wide"><span>Keterangan</span><input data-item-field="detail" value="${escapeHTML(item.detail)}" placeholder="Rincian singkat (opsional)"></label><label><span>Qty</span><input type="number" min="0" step="1" data-item-field="qty" value="${escapeHTML(item.qty)}"></label><label><span>Harga satuan (${state.currency === 'USD' ? 'USD' : state.currency === 'number' ? 'angka' : 'Rp'})</span><input type="number" min="0" step="1000" data-item-field="price" value="${escapeHTML(item.price)}"></label></div><div class="item-meta"><label><span>Tanggal dibuat</span><input type="date" data-item-field="date" value="${escapeHTML(item.date || '')}"></label><label><span>Jatuh tempo</span><input type="date" data-item-field="dueDate" value="${escapeHTML(item.dueDate || '')}"></label><label><span>Status</span><select data-item-field="status"><option ${item.status === 'Belum Dibayar' ? 'selected' : ''}>Belum Dibayar</option><option ${item.status === 'DP' ? 'selected' : ''}>DP</option><option ${item.status === 'Lunas' ? 'selected' : ''}>Lunas</option></select></label></div></div>`).join(''); }
-  function renderPickers() { $('#client-picker').innerHTML = '<option value="">Pilih klien tersimpan</option>' + clients.map((client, index) => `<option value="${index}">${escapeHTML(client.name)}</option>`).join(''); $('#catalog-picker').innerHTML = '<option value="">Tambah dari katalog layanan</option>' + catalog.map((item, index) => `<option value="${index}">${escapeHTML(item.name)} · ${formatMoney(item.price)}</option>`).join(''); }
+  function renderPickers() { $('#client-picker').innerHTML = '<option value="">Pilih klien tersimpan</option>' + clients.map((client, index) => `<option value="${index}">${escapeHTML(client.name)}</option>`).join(''); $('#catalog-picker').innerHTML = '<option value="">Tambah dari katalog layanan</option>' + catalog.map((item, index) => `<option value="${index}">${escapeHTML(item.name)} · ${escapeHTML(item.unit || 'unit')} · ${formatMoney(item.price)}</option>`).join(''); }
   function renderHistory() { $('#history-list').innerHTML = history.length ? history.map((invoice, index) => `<div class="history-row"><button class="history-load" type="button" data-history-load="${index}"><b>${escapeHTML(invoice.number || 'Invoice')}</b><small>${escapeHTML(invoice.client?.name || 'Klien baru')} · ${formatMoney(invoice._total || 0)}</small></button><span class="history-actions"><button type="button" data-history-duplicate="${index}" title="Duplikasi" aria-label="Duplikasi invoice">⧉</button><button type="button" data-history-delete="${index}" title="Hapus" aria-label="Hapus invoice">×</button></span></div>`).join('') : '<p class="history-empty">Invoice tersimpan akan muncul di sini.</p>'; }
   function accountMarkup() { if (!state.profile.accounts.length) return '<span class="payment-chip">Belum ada rekening pembayaran</span>'; return state.profile.accounts.map(account => `<span class="payment-chip"><b>${escapeHTML(account.name || account.type)}</b>${escapeHTML(account.number || '')}${account.holder ? `<br>a.n. ${escapeHTML(account.holder)}` : ''}</span>`).join(''); }
   function renderRows(clean = false) { if (!state.items.length) return '<tr><td class="empty-row" colspan="6">Belum ada item tagihan.</td></tr>'; return state.items.map((item, index) => `<tr><td>${String(index + 1).padStart(2, '0')}</td><td><div class="description-main">${escapeHTML(item.name || 'Item tagihan')}</div>${item.detail ? `<div class="description-detail">${escapeHTML(item.detail)}</div>` : ''}</td>${clean ? `<td>${fmtDate(item.date)}</td><td>${fmtDate(item.dueDate || state.dueDate)}</td><td class="money">${formatMoney(safeNumber(item.qty) * safeNumber(item.price))}</td>` : `<td>${escapeHTML(item.qty)} × ${formatMoney(item.price)}</td><td class="money">${formatMoney(safeNumber(item.qty) * safeNumber(item.price))}</td>`}<td><span class="line-status">${escapeHTML(item.status || state.status)}</span></td></tr>`).join(''); }
@@ -146,30 +152,44 @@
   const moneyFor = (value, currency = state.currency) => { if (currency === 'USD') return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(Number(value) || 0); if (currency === 'number') return new Intl.NumberFormat('id-ID').format(Math.round(Number(value) || 0)); return `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(Number(value) || 0))}`; };
   const dateValue = value => value ? new Date(`${value}T00:00:00`) : null;
   const statusBadge = status => `<span class="table-status ${status === 'Lunas' ? 'status-paid' : status === 'DP' ? 'status-dp' : status === 'Jatuh Tempo' ? 'status-overdue' : 'status-open'}">${escapeHTML(status === 'DP' ? 'DP / Cicilan' : status)}</span>`;
+  const routeLabels = { dashboard: ['Dashboard'], overview: ['Penjualan', 'Overview'], tagihan: ['Penjualan', 'Tagihan'], orders: ['Penjualan', 'Pemesanan'], quotes: ['Penjualan', 'Penawaran'], catalog: ['Produk'], clients: ['Klien'], reports: ['Laporan'], settings: ['Pengaturan'], invoice: ['Penjualan', 'Buat Invoice'] };
   function showPage(page) {
     $$('.page-view').forEach(view => view.classList.toggle('active', view.dataset.pageView === page));
     $$('.nav-tab').forEach(tab => { const active = tab.dataset.page === page; tab.classList.toggle('active', active); if (active) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current'); });
+    const salesPage = ['overview', 'tagihan', 'orders', 'quotes'].includes(page);
+    $('#sales-group').classList.toggle('open', salesPage || $('#sales-group').classList.contains('open'));
+    $('[data-menu-toggle="sales-group"]').setAttribute('aria-expanded', String($('#sales-group').classList.contains('open')));
+    const breadcrumbItems = routeLabels[page] || [page];
+    $('#breadcrumb').innerHTML = `<span>Beranda</span>${breadcrumbItems.map((item, index) => `<span class="breadcrumb-divider">/</span>${index === breadcrumbItems.length - 1 ? `<strong>${escapeHTML(item)}</strong>` : `<span>${escapeHTML(item)}</span>`}`).join('')}`;
+    $('#print-invoice').hidden = page !== 'invoice'; $('#copy-whatsapp').hidden = page !== 'invoice';
     syncFields();
     if (page === 'dashboard') renderDashboard();
-    if (page === 'income') renderIncome();
-    if (page === 'pending') renderPending();
+    if (page === 'overview') renderSalesOverview();
+    if (page === 'tagihan') renderTagihan();
+    if (page === 'orders') renderOrders();
+    if (page === 'quotes') renderQuotes();
+    if (page === 'reports') { renderIncome(); renderReportPending(); }
     if (page === 'clients') renderMasterClients();
     if (page === 'catalog') renderMasterCatalog();
     if (page === 'settings') { syncFields(); renderAccounts(); $('#invoice-prefix').value = settings.invoicePrefix; }
+    document.body.classList.remove('mobile-sidebar-open');
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
-  function pendingInvoices() { return history.filter(isPendingInvoice).sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || ''))); }
+  function pendingInvoices() { return history.filter(invoice => invoice.documentType !== 'quotation' && isPendingInvoice(invoice)).sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || ''))); }
   function renderDashboard() {
     const period = $('#dashboard-period').value || new Date().toISOString().slice(0, 7);
     const periodInvoices = history.filter(invoice => String(invoice.date || '').slice(0, 7) === period);
-    const income = periodInvoices.reduce((sum, invoice) => sum + calculateTotals(invoice).paid, 0);
-    const invoiceValue = periodInvoices.reduce((sum, invoice) => sum + calculateTotals(invoice).total, 0);
+    const salesInvoices = periodInvoices.filter(invoice => invoice.documentType !== 'quotation');
+    const income = salesInvoices.reduce((sum, invoice) => sum + calculateTotals(invoice).paid, 0);
+    const invoiceValue = salesInvoices.reduce((sum, invoice) => sum + calculateTotals(invoice).total, 0);
+    const settled = salesInvoices.filter(invoice => invoiceStatus(invoice) === 'Lunas').length;
     const pending = pendingInvoices(); const pendingValue = pending.reduce((sum, invoice) => sum + calculateTotals(invoice).balance, 0);
     const deadline = new Date(); deadline.setDate(deadline.getDate() + 7);
     const followups = pending.filter(invoice => { const due = dateValue(invoice.dueDate); return due && due <= deadline; }).length;
     $('#kpi-income').textContent = moneyFor(income); $('#kpi-pending').textContent = moneyFor(pendingValue);
-    $('#kpi-invoice-value').textContent = moneyFor(invoiceValue); $('#kpi-invoice-count').textContent = `${periodInvoices.length} invoice pada periode`;
+    $('#kpi-invoice-value').textContent = moneyFor(invoiceValue); $('#kpi-invoice-count').textContent = `${salesInvoices.length} invoice pada periode`;
     $('#kpi-followup').textContent = followups;
+    $('#kpi-paid-ratio').textContent = `${salesInvoices.length ? Math.round(settled / salesInvoices.length * 100) : 0}%`;
     const pendingRows = pending.slice(0, 5);
     $('#dashboard-pending').innerHTML = pendingRows.length ? pendingRows.map(invoice => `<tr><td><strong>${escapeHTML(invoice.number)}</strong><small>${escapeHTML(fullName(invoice.client))}</small></td><td>${fmtDate(invoice.dueDate)}</td><td class="money-cell">${moneyFor(calculateTotals(invoice).balance, invoice.currency)}</td><td>${statusBadge(invoiceStatus(invoice))}</td></tr>`).join('') : '<tr><td colspan="4" class="empty-table">Belum ada tagihan pending.</td></tr>';
     renderIncomeChart();
@@ -179,11 +199,11 @@
     for (let offset = 0; offset < 12; offset++) { const date = new Date(current.getFullYear(), current.getMonth() - offset, 1); const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`; months.push(`<option value="${key}">${date.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</option>`); }
     select.innerHTML = months.join('');
   }
-  function renderIncomeChart() {
+  function renderIncomeChart(target = '#income-chart') {
     const now = new Date(); const months = [];
     for (let offset = 5; offset >= 0; offset--) { const date = new Date(now.getFullYear(), now.getMonth() - offset, 1); const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`; const total = history.filter(invoice => String(invoice.date || '').slice(0, 7) === key).reduce((sum, invoice) => sum + calculateTotals(invoice).paid, 0); months.push({ label: date.toLocaleDateString('id-ID', { month: 'short' }), total }); }
     const max = Math.max(...months.map(month => month.total), 1);
-    $('#income-chart').innerHTML = months.map(month => `<div class="chart-column"><div class="chart-value">${month.total ? escapeHTML(moneyFor(month.total)) : '—'}</div><div class="chart-track"><span style="height:${Math.max(month.total ? 7 : 0, month.total / max * 100)}%"></span></div><div class="chart-month">${escapeHTML(month.label)}</div></div>`).join('');
+    $(target).innerHTML = months.map(month => `<div class="chart-column"><div class="chart-value">${month.total ? escapeHTML(moneyFor(month.total)) : '—'}</div><div class="chart-track"><span style="height:${Math.max(month.total ? 7 : 0, month.total / max * 100)}%"></span></div><div class="chart-month">${escapeHTML(month.label)}</div></div>`).join('');
   }
   function incomeRecords() {
     const from = $('#income-from').value; const to = $('#income-to').value; const status = $('#income-status').value; const query = $('#income-search').value.trim().toLowerCase();
@@ -202,13 +222,54 @@
     const invoices = pendingInvoices(); $('#pending-count').textContent = `${invoices.length} invoice`;
     $('#pending-rows').innerHTML = invoices.length ? invoices.map(invoice => { const result = calculateTotals(invoice); const status = invoiceStatus(invoice); return `<tr><td><strong>${escapeHTML(invoice.number)}</strong></td><td>${escapeHTML(fullName(invoice.client))}</td><td>${fmtDate(invoice.dueDate)}</td><td class="money-cell">${moneyFor(result.total, invoice.currency)}</td><td class="money-cell">${moneyFor(result.paid, invoice.currency)}</td><td class="money-cell outstanding-cell">${moneyFor(result.balance, invoice.currency)}</td><td>${statusBadge(status)}</td><td><div class="row-actions"><button class="mini-action" data-pending-pay="${escapeHTML(invoice.number)}" type="button">Pelunasan / Update Bayar</button><button class="mini-icon" data-reminder="${escapeHTML(invoice.number)}" type="button" title="Salin Reminder WA" aria-label="Salin Reminder WA">↗</button><button class="mini-icon" data-edit-invoice="${escapeHTML(invoice.number)}" type="button" title="Edit invoice" aria-label="Edit invoice">✎</button></div></td></tr>`; }).join('') : '<tr><td colspan="8" class="empty-table">Tidak ada invoice dengan sisa tagihan.</td></tr>';
   }
+  function renderSalesOverview() {
+    const sales = history.filter(invoice => invoice.documentType !== 'quotation');
+    const total = sales.reduce((sum, invoice) => sum + calculateTotals(invoice).total, 0);
+    const paid = sales.reduce((sum, invoice) => sum + calculateTotals(invoice).paid, 0);
+    const pending = pendingInvoices(); const pendingTotal = pending.reduce((sum, invoice) => sum + calculateTotals(invoice).balance, 0);
+    const overdue = pending.filter(invoice => invoiceStatus(invoice) === 'Jatuh Tempo').length;
+    $('#overview-sales').textContent = moneyFor(total); $('#overview-paid').textContent = moneyFor(paid);
+    $('#overview-pending-total').textContent = moneyFor(pendingTotal); $('#overview-overdue').textContent = overdue;
+    const flow = [
+      ['Penawaran', history.filter(invoice => invoice.documentType === 'quotation').length],
+      ['Pemesanan', orders.length],
+      ['Tagihan', sales.length],
+      ['Lunas', sales.filter(invoice => invoiceStatus(invoice) === 'Lunas').length]
+    ];
+    $('#sales-flow').innerHTML = flow.map(([label, count]) => `<div class="flow-step"><strong>${count}</strong><span>${label}</span></div>`).join('');
+    $('#overview-pending').innerHTML = pending.length ? pending.slice(0, 6).map(invoice => `<tr><td><strong>${escapeHTML(invoice.number)}</strong></td><td>${escapeHTML(fullName(invoice.client))}</td><td>${fmtDate(invoice.dueDate)}</td><td class="money-cell">${moneyFor(calculateTotals(invoice).balance, invoice.currency)}</td><td>${statusBadge(invoiceStatus(invoice))}</td></tr>`).join('') : '<tr><td colspan="5" class="empty-table">Belum ada tagihan.</td></tr>';
+    renderIncomeChart('#overview-chart');
+  }
+  function renderTagihan() {
+    const search = $('#invoice-search').value.trim().toLowerCase(); const from = $('#invoice-from').value; const to = $('#invoice-to').value;
+    const invoices = history.filter(invoice => invoice.documentType !== 'quotation').filter(invoice => {
+      const status = invoiceStatus(invoice); const totals = calculateTotals(invoice);
+      const statusMatch = invoiceFilter === 'all' || (invoiceFilter === 'unpaid' && status === 'Belum Dibayar') || (invoiceFilter === 'partial' && status === 'DP') || (invoiceFilter === 'paid' && status === 'Lunas') || (invoiceFilter === 'overdue' && status === 'Jatuh Tempo');
+      const queryMatch = !search || `${invoice.number} ${fullName(invoice.client)}`.toLowerCase().includes(search);
+      return statusMatch && queryMatch && (!from || invoice.date >= from) && (!to || invoice.date <= to) && (invoiceFilter === 'all' || totals.total >= 0);
+    });
+    invoices.sort((a, b) => { const key = invoiceSort.key; const left = key === 'client' ? fullName(a.client) : key === 'date' ? a.date : a[key]; const right = key === 'client' ? fullName(b.client) : key === 'date' ? b.date : b[key]; const compared = String(left || '').localeCompare(String(right || ''), 'id', { numeric: true }); return invoiceSort.direction === 'asc' ? compared : -compared; });
+    $('#invoice-rows').innerHTML = invoices.length ? invoices.map(invoice => { const result = calculateTotals(invoice); const status = invoiceStatus(invoice); return `<tr><td><strong>${escapeHTML(invoice.number)}</strong></td><td>${escapeHTML(fullName(invoice.client))}</td><td>${fmtDate(invoice.dueDate)}</td><td>${statusBadge(status)}</td><td class="money-cell">${moneyFor(result.total, invoice.currency)}</td><td class="money-cell">${moneyFor(result.paid, invoice.currency)}</td><td class="money-cell outstanding-cell">${moneyFor(result.balance, invoice.currency)}</td><td><div class="row-actions"><button class="mini-icon" data-pending-pay="${escapeHTML(invoice.number)}" type="button" title="Catat pembayaran" aria-label="Catat pembayaran">＋</button><button class="mini-icon" data-reminder="${escapeHTML(invoice.number)}" type="button" title="Salin WA" aria-label="Salin WA">↗</button><button class="mini-icon" data-edit-invoice="${escapeHTML(invoice.number)}" type="button" title="Edit" aria-label="Edit">✎</button><button class="mini-icon" data-print-invoice="${escapeHTML(invoice.number)}" type="button" title="Cetak" aria-label="Cetak">⎙</button></div></td></tr>`; }).join('') : '<tr><td colspan="8" class="empty-table">Tidak ada tagihan pada filter ini.</td></tr>';
+    $$('.filter-tab').forEach(button => button.classList.toggle('active', button.dataset.invoiceFilter === invoiceFilter));
+  }
+  function renderOrders() {
+    $('#order-rows').innerHTML = orders.length ? orders.map(order => `<tr><td><strong>${escapeHTML(order.number)}</strong></td><td>${escapeHTML(order.client)}</td><td>${fmtDate(order.date)}</td><td>${escapeHTML(order.detail)}</td><td class="money-cell">${moneyFor(order.total)}</td><td>${statusBadge(order.status)}</td><td><div class="row-actions"><button class="mini-action" data-order-convert="${escapeHTML(order.id)}" type="button">Buat Tagihan</button><button class="mini-icon danger-action" data-order-delete="${escapeHTML(order.id)}" type="button" title="Hapus" aria-label="Hapus">×</button></div></td></tr>`).join('') : '<tr><td colspan="7" class="empty-table">Belum ada pemesanan.</td></tr>';
+  }
+  function renderQuotes() {
+    const quotes = history.filter(invoice => invoice.documentType === 'quotation');
+    $('#quotation-rows').innerHTML = quotes.length ? quotes.map(invoice => `<tr><td><strong>${escapeHTML(invoice.number)}</strong></td><td>${escapeHTML(fullName(invoice.client))}</td><td>${fmtDate(invoice.date)}</td><td>${fmtDate(invoice.dueDate)}</td><td class="money-cell">${moneyFor(calculateTotals(invoice).total, invoice.currency)}</td><td>${statusBadge('Penawaran')}</td><td><div class="row-actions"><button class="mini-action" data-quote-to-order="${escapeHTML(invoice.number)}" type="button">Jadi Pesanan</button><button class="mini-action" data-quote-to-invoice="${escapeHTML(invoice.number)}" type="button">Jadi Tagihan</button><button class="mini-icon" data-edit-invoice="${escapeHTML(invoice.number)}" type="button" title="Edit" aria-label="Edit">✎</button></div></td></tr>`).join('') : '<tr><td colspan="7" class="empty-table">Belum ada penawaran.</td></tr>';
+  }
+  function renderReportPending() {
+    const pending = pendingInvoices();
+    $('#report-pending-rows').innerHTML = pending.length ? pending.map(invoice => { const result = calculateTotals(invoice); return `<tr><td>${escapeHTML(invoice.number)}</td><td>${escapeHTML(fullName(invoice.client))}</td><td>${fmtDate(invoice.dueDate)}</td><td class="money-cell">${moneyFor(result.total, invoice.currency)}</td><td class="money-cell">${moneyFor(result.paid, invoice.currency)}</td><td class="money-cell">${moneyFor(result.balance, invoice.currency)}</td><td>${statusBadge(invoiceStatus(invoice))}</td></tr>`; }).join('') : '<tr><td colspan="7" class="empty-table">Belum ada piutang.</td></tr>';
+  }
   function renderMasterClients() {
-    $('#master-client-rows').innerHTML = clients.length ? clients.map((client, index) => `<tr><td><strong>${escapeHTML(client.name)}</strong></td><td>${escapeHTML(client.company || '—')}</td><td>${escapeHTML(client.phone || '—')}</td><td>${escapeHTML(client.email || '—')}</td><td>${escapeHTML(client.address || '—')}</td><td><div class="row-actions"><button class="mini-icon" data-client-edit="${index}" type="button" title="Edit klien" aria-label="Edit klien">✎</button><button class="mini-icon danger-action" data-client-delete="${index}" type="button" title="Hapus klien" aria-label="Hapus klien">×</button></div></td></tr>`).join('') : '<tr><td colspan="6" class="empty-table">Belum ada klien tersimpan.</td></tr>';
+    $('#master-client-rows').innerHTML = clients.length ? clients.map((client, index) => { const count = history.filter(invoice => invoice.client?.name === client.name || (client.company && invoice.client?.company === client.company)).length; return `<tr><td><strong>${escapeHTML(client.name)}</strong></td><td>${escapeHTML(client.company || '—')}</td><td>${escapeHTML(client.phone || '—')}</td><td>${escapeHTML(client.email || '—')}</td><td>${escapeHTML(client.address || '—')}</td><td>${count}</td><td><div class="row-actions"><button class="mini-icon" data-client-edit="${index}" type="button" title="Edit klien" aria-label="Edit klien">✎</button><button class="mini-icon danger-action" data-client-delete="${index}" type="button" title="Hapus klien" aria-label="Hapus klien">×</button></div></td></tr>`; }).join('') : '<tr><td colspan="7" class="empty-table">Belum ada klien tersimpan.</td></tr>';
   }
   function renderMasterCatalog() {
-    $('#master-catalog-rows').innerHTML = catalog.length ? catalog.map((item, index) => `<tr><td><strong>${escapeHTML(item.name)}</strong></td><td>${escapeHTML(item.detail || '—')}</td><td class="align-right money-cell">${moneyFor(item.price)}</td><td><div class="row-actions"><button class="mini-action" data-add-catalog="${index}" type="button">＋ Ke invoice</button><button class="mini-icon" data-catalog-edit="${index}" type="button" title="Edit item" aria-label="Edit item">✎</button><button class="mini-icon danger-action" data-catalog-delete="${index}" type="button" title="Hapus item" aria-label="Hapus item">×</button></div></td></tr>`).join('') : '<tr><td colspan="4" class="empty-table">Belum ada item katalog.</td></tr>';
+    $('#master-catalog-rows').innerHTML = catalog.length ? catalog.map((item, index) => `<tr><td><strong>${escapeHTML(item.name)}</strong></td><td>${escapeHTML(item.unit || 'unit')}</td><td>${escapeHTML(item.detail || '—')}</td><td class="align-right money-cell">${moneyFor(item.price)}</td><td><div class="row-actions"><button class="mini-action" data-add-catalog="${index}" type="button">＋ Ke invoice</button><button class="mini-icon" data-catalog-edit="${index}" type="button" title="Edit item" aria-label="Edit item">✎</button><button class="mini-icon danger-action" data-catalog-delete="${index}" type="button" title="Hapus item" aria-label="Hapus item">×</button></div></td></tr>`).join('') : '<tr><td colspan="5" class="empty-table">Belum ada item katalog.</td></tr>';
   }
-  function renderAllPages() { renderDashboard(); renderIncome(); renderPending(); renderMasterClients(); renderMasterCatalog(); }
+  function renderAllPages() { renderDashboard(); renderSalesOverview(); renderTagihan(); renderOrders(); renderQuotes(); renderIncome(); renderReportPending(); renderMasterClients(); renderMasterCatalog(); }
   function renderAll() { syncFields(); renderAccounts(); renderItemsEditor(); renderPickers(); renderHistory(); renderPreview(); }
   function suggestPaymentStatus() { const { paid, total } = totals(); state.status = paid <= 0 ? 'Belum Dibayar' : paid >= total ? 'Lunas' : 'DP'; state.items.forEach(item => { item.status = state.status; }); syncFields(); }
   document.addEventListener('input', event => {
@@ -238,7 +299,24 @@
   $('#print-invoice').addEventListener('click', () => window.print());
   $('#convert-to-invoice').addEventListener('click', () => { state.documentType = 'invoice'; persist(); renderAll(); showPage('invoice'); showToast('Dokumen diubah menjadi invoice'); });
   $('#copy-whatsapp').addEventListener('click', async () => { const { subtotal, discount, tax, total, paid, balance } = totals(); const text = `*INVOICE ${state.number || ''}*\nDari: ${state.profile.name || '-'}\nUntuk: ${state.client.name || '-'}\nTanggal: ${fmtDate(state.date)} | Jatuh tempo: ${fmtDate(state.dueDate)}\n\n${state.items.map((item, index) => `${index + 1}. ${item.name} (${item.qty} x ${formatMoney(item.price)}) — ${formatMoney(item.qty * item.price)}`).join('\n')}\n\nSubtotal: ${formatMoney(subtotal)}${discount ? `\nDiskon: -${formatMoney(discount)}` : ''}${tax ? `\nPajak: ${formatMoney(tax)}` : ''}\n*Total: ${formatMoney(total)}*\nDibayar: ${formatMoney(paid)}\nSisa: ${formatMoney(balance)}\nStatus: ${state.status}`; try { await navigator.clipboard.writeText(text); showToast('Ringkasan invoice disalin'); } catch { showToast('Clipboard tidak tersedia di browser ini'); } });
-  $('#new-invoice').addEventListener('click', createNewInvoice); $('#reset-invoice').addEventListener('click', () => { if (confirm('Reset semua detail invoice saat ini?')) createNewInvoice(); });
+  function openModal(title, content, submitLabel, action) { $('#modal-title').textContent = title; $('#modal-content').innerHTML = content; $('#modal-submit').textContent = submitLabel; modalSubmitAction = action; const modal = $('#app-modal'); modal.hidden = false; modal.classList.remove('closing'); requestAnimationFrame(() => modal.classList.add('open')); setTimeout(() => $('#modal-content input')?.focus(), 40); }
+  function closeModal() { const modal = $('#app-modal'); if (modal.hidden) return; modal.classList.add('closing'); modal.classList.remove('open'); setTimeout(() => { modal.hidden = true; modal.classList.remove('closing'); modalSubmitAction = null; }, 190); }
+  function createQuotation() { const profile = structuredClone(state.profile); const number = `Q-${nextInvoiceNumber()}`; state = freshInvoice(); state.profile = profile; state.number = number; state.documentType = 'quotation'; state.items.forEach(item => { item.status = 'Belum Dibayar'; }); renderAll(); persist(); showPage('invoice'); }
+  function nextOrderNumber() { const year = new Date().getFullYear(); const max = orders.reduce((highest, order) => Math.max(highest, Number(String(order.number).match(/(\d+)$/)?.[1]) || 0), 0); return `PO-${year}-${String(max + 1).padStart(3, '0')}`; }
+  function convertOrderToInvoice(order) { const profile = structuredClone(state.profile); const next = freshInvoice(); next.profile = profile; next.number = nextInvoiceNumber(); next.client = { name: order.client || '', contact: '', address: '' }; next.items = [{ id: makeId(), name: order.detail || 'Pesanan', detail: `Referensi ${order.number}`, qty: 1, price: safeNumber(order.total), date: today, dueDate: next.dueDate, status: 'Belum Dibayar' }]; state = next; order.status = 'Ditagihkan'; localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); renderAll(); persist(); renderOrders(); showPage('invoice'); }
+  function convertQuoteToInvoice(number) { const quotation = history.find(invoice => invoice.number === number && invoice.documentType === 'quotation'); if (!quotation) return; state = cleanInvoiceRecord(quotation); state.id = makeId(); state.number = nextInvoiceNumber(); state.documentType = 'invoice'; state.date = today; state.dueDate = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10); state.paidAmount = 0; state.status = 'Belum Dibayar'; state.items.forEach(item => { item.status = 'Belum Dibayar'; }); renderAll(); persist(); showPage('invoice'); }
+  $('#modal-form').addEventListener('submit', event => { event.preventDefault(); if (modalSubmitAction) modalSubmitAction(new FormData(event.currentTarget)); });
+  $('#modal-close').addEventListener('click', closeModal); $('#modal-cancel').addEventListener('click', closeModal);
+  $('#app-modal').addEventListener('click', event => { if (event.target === $('#app-modal')) closeModal(); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
+  $('#new-invoice').addEventListener('click', createNewInvoice); $('#reset-invoice').addEventListener('click', () => openModal('Invoice baru', '<p class="modal-copy">Perubahan invoice saat ini akan diganti.</p>', 'Buat baru', () => { closeModal(); createNewInvoice(); }));
+  $('#new-quotation').addEventListener('click', createQuotation);
+  $('#new-order').addEventListener('click', () => openModal('Tambah Pesanan', '<label class="field"><span>Nama klien</span><input name="client" required></label><label class="field"><span>Rincian pesanan</span><input name="detail" required></label><label class="field"><span>Nilai pesanan</span><input name="total" type="number" min="0" step="1000" required></label>', 'Simpan Pesanan', form => { const order = { id: makeId(), number: nextOrderNumber(), client: String(form.get('client') || '').trim(), detail: String(form.get('detail') || '').trim(), total: safeNumber(form.get('total')), date: today, status: 'Menunggu' }; orders.unshift(order); localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); closeModal(); renderOrders(); renderSalesOverview(); showToast('Pesanan tersimpan'); }));
+  $('#sidebar-collapse').addEventListener('click', event => { document.body.classList.toggle('sidebar-collapsed'); const collapsed = document.body.classList.contains('sidebar-collapsed'); localStorage.setItem('nota-sidebar-collapsed', collapsed ? '1' : '0'); event.currentTarget.title = collapsed ? 'Perlebar menu' : 'Ciutkan menu'; event.currentTarget.setAttribute('aria-label', event.currentTarget.title); });
+  $('#sidebar-mobile-toggle').addEventListener('click', () => document.body.classList.toggle('mobile-sidebar-open'));
+  $('#sidebar-scrim').addEventListener('click', () => document.body.classList.remove('mobile-sidebar-open'));
+  $('[data-menu-toggle="sales-group"]').addEventListener('click', event => { const group = $('#sales-group'); if (document.body.classList.contains('sidebar-collapsed')) { document.body.classList.remove('sidebar-collapsed'); localStorage.setItem('nota-sidebar-collapsed', '0'); group.classList.add('open'); } else group.classList.toggle('open'); event.currentTarget.setAttribute('aria-expanded', String(group.classList.contains('open'))); });
+  if (localStorage.getItem('nota-sidebar-collapsed') === '1') document.body.classList.add('sidebar-collapsed');
   function createNewInvoice() { const profile = structuredClone(state.profile); state = freshInvoice(); state.profile = profile; state.number = nextInvoiceNumber(); renderAll(); persist(); showPage('invoice'); showToast('Invoice baru siap dibuat'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   let editingClientIndex = -1; let editingCatalogIndex = -1;
   function addCatalogItem(item) { state.items.push({ id: makeId(), name: item.name, detail: item.detail || '', qty: 1, price: safeNumber(item.price), date: today, dueDate: state.dueDate, status: state.status }); suggestPaymentStatus(); renderAll(); persist(); showPage('invoice'); showToast('Item ditambahkan ke invoice'); }
@@ -251,10 +329,10 @@
   }
   function saveCatalogMaster() {
     const name = $('#master-item-name').value.trim(); if (!name) return showToast('Nama item wajib diisi');
-    const record = { name, detail: $('#master-item-detail').value.trim(), price: safeNumber($('#master-item-price').value) };
+    const record = { name, unit: $('#master-item-unit').value.trim() || 'unit', detail: $('#master-item-detail').value.trim(), price: safeNumber($('#master-item-price').value) };
     if (editingCatalogIndex >= 0) catalog[editingCatalogIndex] = record; else catalog.push(record);
     localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); editingCatalogIndex = -1; $('#catalog-form-heading').textContent = 'Tambah item katalog'; $('#cancel-item-edit').hidden = true;
-    ['master-item-name', 'master-item-detail', 'master-item-price'].forEach(id => { $(`#${id}`).value = ''; }); renderMasterCatalog(); renderPickers(); showToast('Item katalog tersimpan');
+    ['master-item-name', 'master-item-unit', 'master-item-detail', 'master-item-price'].forEach(id => { $(`#${id}`).value = ''; }); renderMasterCatalog(); renderPickers(); showToast('Item katalog tersimpan');
   }
   function exportFile(filename, content, type) { const blob = new Blob([content], { type }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
   function exportIncomeCSV() {
@@ -262,45 +340,58 @@
     const csv = '\ufeff' + rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n'); exportFile('nota-pemasukan.csv', csv, 'text/csv;charset=utf-8');
   }
   function exportBackup() {
-    const backup = { app: 'Nota Studio', version: 1, exportedAt: new Date().toISOString(), draft: state, history, clients, catalog, settings };
+    const backup = { app: 'Nota Studio', version: 1, exportedAt: new Date().toISOString(), draft: state, history, clients, catalog, orders, settings };
     exportFile(`nota-studio-backup-${today}.json`, JSON.stringify(backup, null, 2), 'application/json'); showToast('Backup JSON berhasil dibuat');
   }
   async function importBackup(file) {
     try {
       const backup = JSON.parse(await file.text());
       if (!backup || typeof backup !== 'object' || !backup.draft || !Array.isArray(backup.history) || !Array.isArray(backup.clients) || !Array.isArray(backup.catalog)) throw new Error('Struktur backup tidak sesuai');
-      state = backup.draft; history = backup.history; clients = backup.clients; catalog = backup.catalog; settings = { invoicePrefix: 'INV', ...(backup.settings || {}) };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); localStorage.setItem(CLIENTS_KEY, JSON.stringify(clients)); localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      state = backup.draft; history = backup.history; clients = backup.clients; catalog = backup.catalog; orders = Array.isArray(backup.orders) ? backup.orders : []; settings = { invoicePrefix: 'INV', ...(backup.settings || {}) };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); localStorage.setItem(CLIENTS_KEY, JSON.stringify(clients)); localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       renderAll(); renderAllPages(); $('#invoice-prefix').value = settings.invoicePrefix; showToast('Backup berhasil dipulihkan');
     } catch (error) { showToast(error.message === 'Struktur backup tidak sesuai' ? error.message : 'File backup tidak valid atau rusak'); }
   }
-  $$('.nav-tab').forEach(tab => tab.addEventListener('click', () => showPage(tab.dataset.page)));
+  $$('[data-page]').forEach(tab => tab.addEventListener('click', event => { event.preventDefault(); showPage(tab.dataset.page); }));
+  $$('[data-action="new-invoice"]').forEach(button => button.addEventListener('click', createNewInvoice));
   $$('[data-go-page]').forEach(button => button.addEventListener('click', () => showPage(button.dataset.goPage)));
+  $$('.filter-tab').forEach(button => button.addEventListener('click', () => { invoiceFilter = button.dataset.invoiceFilter; renderTagihan(); }));
+  ['invoice-search', 'invoice-from', 'invoice-to'].forEach(id => $(`#${id}`).addEventListener('input', renderTagihan));
+  $$('[data-sort-invoices]').forEach(button => button.addEventListener('click', () => { const key = button.dataset.sortInvoices; invoiceSort = { key, direction: invoiceSort.key === key && invoiceSort.direction === 'asc' ? 'desc' : 'asc' }; renderTagihan(); }));
   $('#dashboard-period').addEventListener('change', renderDashboard);
   ['income-from', 'income-to', 'income-status', 'income-search'].forEach(id => $(`#${id}`).addEventListener('input', renderIncome));
   $('#export-income').addEventListener('click', exportIncomeCSV);
   $('#save-master-client').addEventListener('click', saveClientMaster);
   $('#cancel-client-edit').addEventListener('click', () => { editingClientIndex = -1; $('#client-form-heading').textContent = 'Tambah klien'; $('#cancel-client-edit').hidden = true; ['master-client-name', 'master-client-company', 'master-client-phone', 'master-client-email', 'master-client-address'].forEach(id => { $(`#${id}`).value = ''; }); });
   $('#save-master-item').addEventListener('click', saveCatalogMaster);
-  $('#cancel-item-edit').addEventListener('click', () => { editingCatalogIndex = -1; $('#catalog-form-heading').textContent = 'Tambah item katalog'; $('#cancel-item-edit').hidden = true; ['master-item-name', 'master-item-detail', 'master-item-price'].forEach(id => { $(`#${id}`).value = ''; }); });
+  $('#cancel-item-edit').addEventListener('click', () => { editingCatalogIndex = -1; $('#catalog-form-heading').textContent = 'Tambah item katalog'; $('#cancel-item-edit').hidden = true; ['master-item-name', 'master-item-unit', 'master-item-detail', 'master-item-price'].forEach(id => { $(`#${id}`).value = ''; }); });
   $('#settings-add-account').addEventListener('click', () => { state.profile.accounts.push({ id: makeId(), type: 'Bank', name: '', holder: '', number: '' }); renderAccounts(); persist(); });
   $('#invoice-prefix').addEventListener('input', event => { settings.invoicePrefix = event.target.value.trim() || 'INV'; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); });
   $('#export-backup').addEventListener('click', exportBackup);
   $('#import-backup-button').addEventListener('click', () => $('#import-backup-file').click());
   $('#import-backup-file').addEventListener('change', event => { const file = event.target.files[0]; if (file) importBackup(file); event.target.value = ''; });
+  document.addEventListener('click', event => {
+    const convertOrder = event.target.closest('[data-order-convert]'); if (convertOrder) { const order = orders.find(item => item.id === convertOrder.dataset.orderConvert); if (order) convertOrderToInvoice(order); }
+    const deleteOrder = event.target.closest('[data-order-delete]'); if (deleteOrder) { orders = orders.filter(item => item.id !== deleteOrder.dataset.orderDelete); localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); renderOrders(); renderSalesOverview(); }
+    const quoteOrder = event.target.closest('[data-quote-to-order]'); if (quoteOrder) { const quotation = history.find(item => item.number === quoteOrder.dataset.quoteToOrder); if (quotation) { const result = calculateTotals(quotation); orders.unshift({ id: makeId(), number: nextOrderNumber(), client: fullName(quotation.client), detail: quotation.items.map(item => item.name).join(', '), total: result.total, date: today, status: 'Menunggu', quoteNumber: quotation.number }); localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); renderOrders(); renderSalesOverview(); showToast('Penawaran jadi pesanan'); } }
+    const quoteInvoice = event.target.closest('[data-quote-to-invoice]'); if (quoteInvoice) convertQuoteToInvoice(quoteInvoice.dataset.quoteToInvoice);
+    const printInvoice = event.target.closest('[data-print-invoice]'); if (printInvoice) { const invoice = history.find(item => item.number === printInvoice.dataset.printInvoice); if (invoice) { state = cleanInvoiceRecord(invoice); renderAll(); persist(); showPage('invoice'); setTimeout(() => window.print(), 80); } }
+  });
   document.addEventListener('click', async event => {
     const clientEdit = event.target.closest('[data-client-edit]'); if (clientEdit) { editingClientIndex = Number(clientEdit.dataset.clientEdit); const client = clients[editingClientIndex]; $('#master-client-name').value = client.name || ''; $('#master-client-company').value = client.company || ''; $('#master-client-phone').value = client.phone || ''; $('#master-client-email').value = client.email || ''; $('#master-client-address').value = client.address || ''; $('#client-form-heading').textContent = 'Edit klien'; $('#cancel-client-edit').hidden = false; $('#master-client-name').focus(); }
     const clientDelete = event.target.closest('[data-client-delete]'); if (clientDelete) { clients.splice(Number(clientDelete.dataset.clientDelete), 1); localStorage.setItem(CLIENTS_KEY, JSON.stringify(clients)); renderMasterClients(); renderPickers(); showToast('Klien dihapus'); }
-    const itemEdit = event.target.closest('[data-catalog-edit]'); if (itemEdit) { editingCatalogIndex = Number(itemEdit.dataset.catalogEdit); const item = catalog[editingCatalogIndex]; $('#master-item-name').value = item.name; $('#master-item-detail').value = item.detail || ''; $('#master-item-price').value = item.price || 0; $('#catalog-form-heading').textContent = 'Edit item katalog'; $('#cancel-item-edit').hidden = false; $('#master-item-name').focus(); }
+    const itemEdit = event.target.closest('[data-catalog-edit]'); if (itemEdit) { editingCatalogIndex = Number(itemEdit.dataset.catalogEdit); const item = catalog[editingCatalogIndex]; $('#master-item-name').value = item.name; $('#master-item-unit').value = item.unit || 'unit'; $('#master-item-detail').value = item.detail || ''; $('#master-item-price').value = item.price || 0; $('#catalog-form-heading').textContent = 'Edit item katalog'; $('#cancel-item-edit').hidden = false; $('#master-item-name').focus(); }
     const itemDelete = event.target.closest('[data-catalog-delete]'); if (itemDelete) { catalog.splice(Number(itemDelete.dataset.catalogDelete), 1); localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog)); renderMasterCatalog(); renderPickers(); showToast('Item katalog dihapus'); }
     const addCatalog = event.target.closest('[data-add-catalog]'); if (addCatalog) addCatalogItem(catalog[Number(addCatalog.dataset.addCatalog)]);
     const payButton = event.target.closest('[data-pending-pay]'); if (payButton) {
       const invoice = history.find(record => record.number === payButton.dataset.pendingPay); if (!invoice) return;
-      const result = calculateTotals(invoice); const amountText = window.prompt(`Masukkan pembayaran yang diterima sekarang. Sisa saat ini ${moneyFor(result.balance, invoice.currency)}.`, String(Math.round(result.balance)));
-      if (amountText === null) return; const amount = safeNumber(amountText); if (!amount) return showToast('Nominal pembayaran harus lebih dari nol');
-      invoice.paidAmount = Math.min(result.total, result.paid + amount); invoice.status = invoiceStatus(invoice); upsertInvoice(invoice);
-      if (state.number === invoice.number) { state = cleanInvoiceRecord(invoice); renderAll(); persist(); }
-      renderAllPages(); renderHistory(); showToast(invoiceStatus(invoice) === 'Lunas' ? 'Invoice ditandai lunas' : 'Pembayaran DP diperbarui');
+      const result = calculateTotals(invoice);
+      openModal(`Catat pembayaran · ${invoice.number}`, `<p class="modal-copy">Sisa tagihan ${moneyFor(result.balance, invoice.currency)}.</p><label class="field"><span>Jumlah diterima</span><input name="amount" type="number" min="1" step="1" value="${Math.round(result.balance)}" required></label>`, 'Simpan Pembayaran', form => {
+        const amount = safeNumber(form.get('amount')); if (!amount) return showToast('Masukkan jumlah pembayaran');
+        invoice.paidAmount = Math.min(result.total, result.paid + amount); invoice.status = invoiceStatus(invoice); upsertInvoice(invoice);
+        if (state.number === invoice.number) { state = cleanInvoiceRecord(invoice); renderAll(); persist(); }
+        closeModal(); renderAllPages(); renderHistory(); showToast(invoiceStatus(invoice) === 'Lunas' ? 'Pembayaran lunas dicatat' : 'Pembayaran diperbarui');
+      });
     }
     const reminderButton = event.target.closest('[data-reminder]'); if (reminderButton) {
       const invoice = history.find(record => record.number === reminderButton.dataset.reminder); if (!invoice) return;
@@ -313,6 +404,6 @@
   window.addEventListener('beforeprint', renderPreview);
   initDashboardPeriod();
   upsertInvoice(state);
-  renderAll(); renderAllPages();
+  renderAll(); renderAllPages(); showPage('dashboard');
   renderVerificationPage();
 })();
