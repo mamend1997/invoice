@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f5f8">
+  <title>Nota Studio - Invoice Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar no-print">
+    <a class="brand" href="#" aria-label="Nota Studio beranda"><span class="brand-mark">N<span>.</span></span><span class="brand-name">nota<span>studio</span></span></a>
+    <div class="topbar-center" aria-label="Perubahan tersimpan otomatis" title="Perubahan tersimpan otomatis"><span class="live-dot"></span></div>
+    <div class="topbar-actions">
+      <button class="button button-quiet" id="copy-whatsapp" type="button"><span class="button-icon">↗</span><span>Salin Teks WA</span></button>
+      <button class="button button-outline" id="new-invoice" type="button"><span class="button-icon">＋</span><span>Invoice Baru</span></button>
+      <button class="button button-outline" id="convert-to-invoice" type="button" hidden><span class="button-icon">↶</span><span>Ubah ke Invoice</span></button>
+      <button class="button button-primary" id="print-invoice" type="button"><span class="button-icon">⎙</span><span>Cetak / Simpan PDF</span></button>
+    </div>
+  </header>
+  <nav class="primary-nav no-print" aria-label="Navigasi utama">
+    <button class="nav-tab" data-page="dashboard" type="button"><span>▦</span>Dashboard</button>
+    <button class="nav-tab active" data-page="invoice" type="button"><span>＋</span>Buat Invoice</button>
+    <button class="nav-tab" data-page="income" type="button"><span>↗</span>Pemasukan</button>
+    <button class="nav-tab" data-page="pending" type="button"><span>◷</span>Pending & DP</button>
+    <button class="nav-tab" data-page="clients" type="button"><span>♧</span>Klien</button>
+    <button class="nav-tab" data-page="catalog" type="button"><span>▤</span>Katalog Item</button>
+    <button class="nav-tab" data-page="settings" type="button"><span>⚙</span>Pengaturan</button>
+  </nav>
+  <main id="app-pages">
+  <section class="page-view active" id="view-invoice" data-page-view="invoice">
+  <div class="workspace">
+    <aside class="editor no-print" aria-label="Editor invoice">
+      <div class="editor-heading"><div><h1>Buat invoice</h1></div><button class="icon-button" id="reset-invoice" type="button" title="Reset invoice" aria-label="Reset invoice">↺</button></div>
+      <section class="editor-section theme-section">
+        <div class="section-title"><h2>Tampilan invoice</h2></div>
+        <div class="theme-options" role="group" aria-label="Pilih tema">
+          <button type="button" class="theme-option active" data-theme="corporate" aria-pressed="true"><span class="theme-swatch navy-swatch"></span><span><b>Corporate Navy</b></span><span class="radio-dot"></span></button>
+          <button type="button" class="theme-option" data-theme="clean" aria-pressed="false"><span class="theme-swatch clean-swatch"></span><span><b>Clean Billing</b></span><span class="radio-dot"></span></button>
+        </div>
+        <div class="field-grid two-col compact-grid">
+          <label class="field"><span>Mode dokumen</span><select data-bind="documentType"><option value="invoice">Invoice</option><option value="quotation">Penawaran / Quotation</option><option value="receipt">Kuitansi</option></select></label>
+          <label class="field"><span>Mata uang</span><select data-bind="currency"><option value="IDR">Rupiah (IDR)</option><option value="USD">US Dollar (USD)</option><option value="number">Angka saja</option></select></label>
+          <label class="field"><span>Status pembayaran</span><select data-bind="status"><option>Belum Dibayar</option><option value="DP">DP / Cicilan</option><option>Lunas</option></select></label>
+        </div>
+      </section>
+      <section class="editor-section">
+        <div class="section-title"><h2>Detail invoice</h2></div>
+        <div class="field-grid two-col">
+          <label class="field"><span>Nomor invoice</span><input type="text" data-bind="number" placeholder="INV-2026-001"></label>
+          <label class="field"><span>Tanggal terbit</span><input type="date" data-bind="date"></label>
+          <label class="field"><span>Jatuh tempo</span><input type="date" data-bind="dueDate"></label>
+          <label class="field"><span>Jumlah dibayar</span><div class="input-affix"><span class="affix-label">Rp</span><input type="number" min="0" step="1000" data-bind="paidAmount" placeholder="0"></div></label>
+        </div>
+      </section>
+      <section class="editor-section">
+        <div class="section-title"><h2>Profil usaha</h2></div>
+        <div class="field-grid">
+          <label class="field"><span>Nama usaha</span><input type="text" data-bind="profile.name" placeholder="Contoh: Ruang Kreatif Studio"></label>
+          <label class="field"><span>Tagline</span><input type="text" data-bind="profile.tagline" placeholder="Ide baik, hasil berdampak."></label>
+          <div class="field-grid two-col"><label class="field"><span>Email</span><input type="email" data-bind="profile.email" placeholder="halo@usahamu.id"></label><label class="field"><span>Nomor telepon</span><input type="tel" data-bind="profile.phone" placeholder="0812 3456 7890"></label></div>
+          <label class="field"><span>Alamat usaha</span><textarea rows="2" data-bind="profile.address" placeholder="Alamat lengkap usaha"></textarea></label>
+          <div class="asset-upload-grid"><label class="field"><span>Logo usaha</span><input type="file" accept="image/png,image/jpeg,image/svg+xml" data-upload="profile.logo"></label><label class="field"><span>Tanda tangan</span><input type="file" accept="image/png,image/jpeg,image/svg+xml" data-upload="profile.signature"></label><label class="field"><span>Stempel</span><input type="file" accept="image/png,image/jpeg,image/svg+xml" data-upload="profile.stamp"></label></div>
+        </div>
+        <div class="subsection-heading"><h3>Rekening pembayaran</h3><button class="text-button" id="add-account" type="button">＋ Tambah rekening</button></div><div id="accounts-editor" class="accounts-editor"></div>
+      </section>
+      <section class="editor-section">
+        <div class="section-title"><h2>Tanda tangan</h2></div>
+        <div class="field-grid two-col"><label class="field"><span>Mode tanda tangan</span><select data-bind="signatureMode"><option value="image">Tanda Tangan Gambar</option><option value="qr">QR Code Verifikasi Digital</option><option value="combined">Kombinasi QR + Gambar</option><option value="none">Tanpa Tanda Tangan</option></select></label><label class="field"><span>Nama penandatangan</span><input data-bind="profile.signerName" placeholder="Nama pemilik usaha"></label><label class="field"><span>Jabatan</span><input data-bind="profile.signerTitle" placeholder="Direktur / Pemilik"></label></div>
+      </section>
+      <section class="editor-section">
+        <div class="section-title"><h2>Klien</h2></div>
+        <div class="quick-select"><select id="client-picker" aria-label="Pilih klien tersimpan"><option value="">Pilih klien tersimpan</option></select><button class="icon-button small" id="save-client" type="button" title="Simpan klien saat ini" aria-label="Simpan klien saat ini">＋</button></div>
+        <div class="field-grid two-col"><label class="field"><span>Nama klien</span><input type="text" data-bind="client.name" placeholder="Nama individu / perusahaan"></label><label class="field"><span>Email / telepon</span><input type="text" data-bind="client.contact" placeholder="Email atau nomor telepon"></label></div>
+        <label class="field"><span>Alamat klien</span><textarea rows="2" data-bind="client.address" placeholder="Alamat penagihan"></textarea></label>
+      </section>
+      <section class="editor-section items-section">
+        <div class="section-title"><h2>Item tagihan</h2></div>
+        <div class="quick-select"><select id="catalog-picker" aria-label="Tambah dari katalog"><option value="">Tambah dari katalog layanan</option></select><button class="icon-button small" id="save-catalog" type="button" title="Simpan item pertama ke katalog" aria-label="Simpan item pertama ke katalog">＋</button></div>
+        <div id="items-editor" class="items-editor"></div><button class="add-item-button" id="add-item" type="button"><span>＋</span> Tambah baris item</button>
+      </section>
+      <section class="editor-section">
+        <div class="section-title"><h2>Diskon & pajak</h2></div>
+        <div class="field-grid two-col"><label class="check-field"><input type="checkbox" data-bind="discountEnabled"><span>Gunakan diskon</span></label><label class="check-field"><input type="checkbox" data-bind="taxEnabled"><span>Gunakan pajak</span></label><label class="field"><span>Jenis potongan</span><select data-bind="discountMode"><option value="amount">Nominal (Rp)</option><option value="percent">Persentase (%)</option></select></label><label class="field"><span>Potongan</span><input type="number" min="0" step="1000" data-bind="discountValue" placeholder="0"></label><label class="field"><span>Pajak (%)</span><input type="number" min="0" max="100" step="0.1" data-bind="taxRate" placeholder="0"></label><label class="field"><span>Catatan</span><input type="text" data-bind="note" placeholder="Terima kasih atas kepercayaan Anda"></label></div>
+      </section>
+      <section class="editor-section history-section"><div class="section-title"><h2>Riwayat invoice</h2><button class="text-button" id="save-history" type="button">Simpan invoice ＋</button></div><div id="history-list" class="history-list"></div></section>
+      <p class="editor-footnote">Data tersimpan di browser ini.</p>
+    </aside>
+    <section class="preview-area" aria-label="Pratinjau invoice"><div class="preview-toolbar no-print"><div><span class="preview-title">Pratinjau</span><span class="preview-page">A4 · Potret</span></div><span class="zoom-label">100%</span></div><article id="invoice-preview" class="invoice-paper theme-corporate" aria-label="Pratinjau kertas invoice"></article></section>
+  </div>
+  </section>
+  <section class="page-view page-shell no-print" id="view-dashboard" data-page-view="dashboard">
+    <div class="page-heading"><div><h1>Dashboard</h1><p>Ringkasan tagihan dan pembayaran.</p></div><label class="period-select">Periode<select id="dashboard-period" aria-label="Periode dashboard"></select></label></div>
+    <div class="kpi-grid"><article class="kpi-card income-kpi"><span>Total Pemasukan</span><strong id="kpi-income">Rp 0</strong></article><article class="kpi-card pending-kpi"><span>Pending & Sisa DP</span><strong id="kpi-pending">Rp 0</strong></article><article class="kpi-card value-kpi"><span>Total Nilai Invoice</span><strong id="kpi-invoice-value">Rp 0</strong><small id="kpi-invoice-count">0 invoice</small></article><article class="kpi-card followup-kpi"><span>Perlu Follow-up</span><strong id="kpi-followup">0</strong></article></div>
+    <div class="dashboard-grid"><section class="panel chart-panel"><div class="panel-heading"><div><h2>Pemasukan per bulan</h2><p>6 bulan terakhir</p></div></div><div id="income-chart" class="income-chart" aria-label="Grafik pemasukan per bulan"></div></section><section class="panel"><div class="panel-heading"><div><h2>Tagihan terbaru</h2></div><button class="text-button" data-go-page="pending" type="button">Lihat semua →</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Invoice / Klien</th><th>Jatuh tempo</th><th>Sisa</th><th>Status</th></tr></thead><tbody id="dashboard-pending"></tbody></table></div></section></div>
+  </section>
+  <section class="page-view page-shell no-print" id="view-income" data-page-view="income">
+    <div class="page-heading"><div><h1>Pemasukan</h1><p>Pembayaran yang sudah diterima.</p></div><button class="button button-primary" id="export-income" type="button"><span class="button-icon">↓</span><span>Ekspor CSV</span></button></div>
+    <div class="filter-bar panel"><label class="field"><span>Dari tanggal</span><input id="income-from" type="date"></label><label class="field"><span>Sampai tanggal</span><input id="income-to" type="date"></label><label class="field"><span>Status</span><select id="income-status"><option value="all">Semua status</option><option value="Lunas">Lunas</option><option value="DP">DP / Cicilan</option></select></label><label class="field search-field"><span>Cari invoice / klien</span><input id="income-search" type="search" placeholder="Ketik kata kunci"></label></div>
+    <div class="results-summary"><span id="income-result-count">0 transaksi</span><strong>Total terfilter <b id="income-filter-total">Rp 0</b></strong></div><div class="panel table-panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>Tanggal</th><th>No. Invoice</th><th>Klien</th><th>Status</th><th class="align-right">Jumlah masuk</th></tr></thead><tbody id="income-rows"></tbody></table></div></div>
+  </section>
+  <section class="page-view page-shell no-print" id="view-pending" data-page-view="pending">
+    <div class="page-heading"><div><h1>Pending & DP</h1><p>Invoice yang belum lunas.</p></div><span class="count-chip" id="pending-count">0 invoice</span></div>
+    <div class="panel table-panel"><div class="table-scroll"><table class="data-table pending-table"><thead><tr><th>No. Invoice</th><th>Klien</th><th>Jatuh Tempo</th><th>Total Tagihan</th><th>Sudah Dibayar (DP)</th><th>Sisa Tagihan</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="pending-rows"></tbody></table></div></div>
+  </section>
+  <section class="page-view page-shell no-print" id="view-clients" data-page-view="clients">
+    <div class="page-heading"><div><h1>Klien</h1><p>Kontak untuk penagihan.</p></div></div>
+    <section class="panel master-form-panel"><h2 id="client-form-heading">Tambah klien</h2><div class="master-form-grid"><label class="field"><span>Nama</span><input id="master-client-name" placeholder="Nama kontak"></label><label class="field"><span>Perusahaan</span><input id="master-client-company" placeholder="Nama perusahaan (opsional)"></label><label class="field"><span>No. WA</span><input id="master-client-phone" type="tel" placeholder="0812 3456 7890"></label><label class="field"><span>Email</span><input id="master-client-email" type="email" placeholder="nama@perusahaan.id"></label><label class="field master-wide"><span>Alamat</span><input id="master-client-address" placeholder="Alamat penagihan"></label></div><div class="form-actions"><button class="button button-primary" id="save-master-client" type="button">Simpan klien</button><button class="button button-outline" id="cancel-client-edit" type="button" hidden>Batal</button></div></section>
+    <div class="panel table-panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>Nama</th><th>Perusahaan</th><th>No. WA</th><th>Email</th><th>Alamat</th><th>Aksi</th></tr></thead><tbody id="master-client-rows"></tbody></table></div></div>
+  </section>
+  <section class="page-view page-shell no-print" id="view-catalog" data-page-view="catalog">
+    <div class="page-heading"><div><h1>Katalog Item</h1><p>Layanan dan harga.</p></div></div>
+    <section class="panel master-form-panel"><h2 id="catalog-form-heading">Tambah item katalog</h2><div class="master-form-grid"><label class="field"><span>Nama item / jasa</span><input id="master-item-name" placeholder="Contoh: Konsultasi desain"></label><label class="field"><span>Harga satuan</span><input id="master-item-price" type="number" min="0" step="1000" placeholder="0"></label><label class="field master-wide"><span>Deskripsi</span><input id="master-item-detail" placeholder="Keterangan layanan"></label></div><div class="form-actions"><button class="button button-primary" id="save-master-item" type="button">Simpan item</button><button class="button button-outline" id="cancel-item-edit" type="button" hidden>Batal</button></div></section>
+    <div class="panel table-panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>Nama Item</th><th>Deskripsi</th><th class="align-right">Harga Satuan</th><th>Aksi</th></tr></thead><tbody id="master-catalog-rows"></tbody></table></div></div>
+  </section>
+  <section class="page-view page-shell no-print" id="view-settings" data-page-view="settings">
+    <div class="page-heading"><div><h1>Pengaturan</h1><p>Profil, rekening, dan cadangan data.</p></div></div>
+    <section class="panel settings-panel"><div class="panel-heading"><div><h2>Profil usaha default</h2><p>Perubahan di sini juga memperbarui profil invoice aktif.</p></div></div><div class="settings-fields"><label class="field"><span>Nama usaha</span><input data-bind="profile.name" placeholder="Nama usaha"></label><label class="field"><span>Tagline</span><input data-bind="profile.tagline" placeholder="Tagline usaha"></label><label class="field"><span>Email</span><input data-bind="profile.email" type="email"></label><label class="field"><span>Nomor telepon</span><input data-bind="profile.phone" type="tel"></label><label class="field settings-wide"><span>Alamat</span><textarea data-bind="profile.address" rows="2"></textarea></label><div class="asset-upload-grid settings-wide"><label class="field"><span>Logo usaha</span><input type="file" accept="image/png,image/jpeg,image/svg+xml" data-upload="profile.logo"></label><label class="field"><span>Tanda tangan</span><input type="file" accept="image/png,image/jpeg,image/svg+xml" data-upload="profile.signature"></label><label class="field"><span>Stempel</span><input type="file" accept="image/png,image/jpeg,image/svg+xml" data-upload="profile.stamp"></label></div></div></section>
+    <section class="panel settings-panel"><div class="panel-heading"><div><h2>Rekening Bank & E-Wallet</h2><p>Rekening ini tersedia pada invoice Clean Billing.</p></div><button class="text-button" id="settings-add-account" type="button">＋ Tambah rekening</button></div><div id="settings-accounts-editor" class="accounts-editor"></div></section>
+    <section class="panel settings-panel"><div class="panel-heading"><div><h2>Nomor invoice</h2><p>Prefix digunakan untuk nomor invoice baru berikutnya.</p></div></div><label class="field prefix-field"><span>Prefix</span><input id="invoice-prefix" maxlength="12" placeholder="INV"></label></section>
+    <section class="panel settings-panel backup-panel"><div><h2>Backup & Restore</h2><p>Ekspor seluruh data Nota Studio sebagai JSON atau pulihkan dari file backup.</p></div><div class="form-actions"><button class="button button-primary" id="export-backup" type="button">↓ Ekspor Backup JSON</button><button class="button button-outline" id="import-backup-button" type="button">↑ Impor Backup JSON</button><input id="import-backup-file" type="file" accept="application/json,.json" hidden></div></section>
+  </section>
+  </main>
+  <main id="verification-page" class="verification-page" hidden></main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
