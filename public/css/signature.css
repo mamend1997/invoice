@@ -1,0 +1,79 @@
+.invoice-paper .signature-block {
+  min-width: 190px;
+}
+
+.invoice-paper .signature-art {
+  height: auto;
+  min-height: 100px;
+  min-width: 0;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.invoice-paper .signature-qr {
+  box-sizing: border-box;
+  flex: 0 0 92px;
+  width: 92px;
+  height: 92px;
+  padding: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.invoice-paper .signature-qr canvas,
+.invoice-paper .signature-qr img {
+  display: block;
+  width: 74px;
+  height: 74px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.invoice-paper .signature-block .signature-space {
+  height: 7px;
+}
+
+.invoice-paper .signature-block strong {
+  padding-top: 8px;
+  line-height: 1.4;
+}
+
+.invoice-paper .signature-block small {
+  margin-top: 5px;
+  line-height: 1.4;
+}
+
+.invoice-paper .verification-disclaimer {
+  margin-top: 9px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .invoice-paper .signature-block {
+    min-width: 0;
+  }
+
+  .invoice-paper .signature-art {
+    min-width: 0;
+  }
+
+  .invoice-paper .signature-qr {
+    flex-basis: 92px;
+    width: 92px;
+    height: 92px;
+  }
+}
+
+@media print {
+  .invoice-paper .signature-qr,
+  .invoice-paper .signature-qr canvas,
+  .invoice-paper .signature-qr img {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .invoice-paper .signature-qr {
+    background: #ffffff !important;
+  }
+}

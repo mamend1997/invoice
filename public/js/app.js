@@ -111,20 +111,15 @@
     $$('.line-status', preview).forEach(element => { element.textContent = quote ? 'Penawaran' : receipt ? 'Diterima' : paymentStatus; });
     renderSignatureQR();
   }
-  function verificationPayload() {
-    const { total } = totals();
-    return { issuer: state.profile.name || '', signer: state.profile.signerName || '', title: state.profile.signerTitle || '', number: state.number || '', type: state.documentType || 'invoice', date: state.date || '', client: state.client.company || state.client.name || '', total, currency: state.currency, status: invoiceStatus(state) };
-  }
   function renderSignatureQR() {
     const container = $('#signature-qr');
-    if (!container || !['qr', 'combined'].includes(state.signatureMode)) return;
+    if (!container) return;
     container.replaceChildren();
+    if (!['qr', 'combined'].includes(state.signatureMode)) return;
     if (typeof QRCode === 'undefined') { container.textContent = 'QR tidak tersedia'; return; }
-    const data = verificationPayload();
-    const proof = encodeURIComponent(JSON.stringify(data));
     const base = window.location.origin === 'null' ? window.location.href.split(/[?#]/)[0] : `${window.location.origin}/`;
-    const url = `${base}?verify=${encodeURIComponent(state.number || '')}&proof=${proof}`;
-    new QRCode(container, { text: url, width: 104, height: 104, colorDark: '#111820', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    const url = `${base}?verify=${encodeURIComponent(state.number || '')}`;
+    new QRCode(container, { text: url, width: 148, height: 148, colorDark: '#111820', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
   }
   function renderVerificationPage() {
     const params = new URLSearchParams(window.location.search);
